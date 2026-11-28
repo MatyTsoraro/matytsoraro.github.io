@@ -219,9 +219,35 @@
   // --- Restore purchases on start (reinstall) ---
   async function restorePurchases(){
     try{
-      const d = await worker('restore_purchases', {});
+      let purchases = [];
+      try{
+        const cap = window.Capacitor;
+        const NP = cap && cap.Plugins && cap.Plugins.NativePurchases;
+        if (NP && NP.getPurchases) {
+          const res = await NP.getPurchases({});
+          const list = res && (res.purchases || res.transactions || res || []);
+          const arr = Array.isArray(list) ? list : [];
+          purchases = arr.map(function(p){
+            return {
+              productId: p.productId || p.productIdentifier || p.product_id || '',
+              purchaseToken: p.purchaseToken || p.purchase_token || p.token || ''
+            };
+          }).filter(function(p){ return p.productId && p.purchaseToken; });
+        }
+      }catch(e){}
+      const d = await worker('restore_purchases', { purchases: purchases });
       if(d && typeof d.credits==='number'){
         window.__PERSONAAI_CREDITS__ = d.credits;
+        try{
+          const cap2 = window.Capacitor;
+          const NP2 = cap2 && cap2.Plugins && cap2.Plugins.NativePurchases;
+          if (NP2 && NP2.consumePurchase && purchases.length) {
+            for (const p of purchases) {
+              if (p.productId === 'credits_pro' || p.productId === 'credits_pro_plus' || p.productId === 'credits_proplus' || p.productId === 'pro_plus' || p.productId === 'proplus') continue;
+              try { await NP2.consumePurchase({ purchaseToken: p.purchaseToken }); } catch(e){}
+            }
+          }
+        }catch(e){}
         return d;
       }
     }catch(e){}
