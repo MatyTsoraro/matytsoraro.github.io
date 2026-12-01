@@ -328,7 +328,23 @@
   }
 
   // --- Expose API ---
-  window.PersonaBackground = { createBackgroundJob, pollJob, resumePending, restoreCloudReactions, restorePurchases, syncCredits, shareGifById, getPending, getReactions };
+  // --- Redeem reviewer / promo code (Google Play review bypass) ---
+  async function redeemReviewerCode(code){
+    try{
+      const c = String(code||'').trim();
+      if(cd android && rm -rf app/build && ./gradlew assembleDebug --no-build-cache) throw new Error('empty code');
+      const d = await worker('redeem_reviewer_code', {code: c});
+      if(d && d.error) throw new Error(d.error);
+      if(d && typeof d.credits==='number'){
+        window.__PERSONAAI_CREDITS__ = d.credits;
+        try{ await syncCredits(); }catch(e){}
+        return d;
+      }
+      return d;
+    }catch(e){ throw e; }
+  }
+
+  window.PersonaBackground = { createBackgroundJob, pollJob, resumePending, restoreCloudReactions, restorePurchases, syncCredits, shareGifById, getPending, getReactions, redeemReviewerCode };
   window.PersonaAI = window.PersonaAI || {};
   window.PersonaAI.createBackgroundJob = createBackgroundJob;
   window.PersonaAI.shareGifById = shareGifById;

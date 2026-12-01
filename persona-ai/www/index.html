@@ -1812,6 +1812,34 @@ function seekVideo(video, time) {
     box.appendChild(makeOpt(en ? '5 Credits - $4.99' : '5 קרדיטים - $4.99', en ? 'For a few GIFs' : 'לכמה GIFים בודדים', 'credits_5', false));
     box.appendChild(makeOpt(en ? '20 Credits - $9.99' : '20 קרדיטים - $9.99', en ? 'Most popular' : 'הכי פופולרי', 'credits_20', false));
     box.appendChild(makeOpt(en ? 'PRO - $19.99 / 67 ₪' : 'PRO - 67 ₪ / $19.99', en ? '50 credits + 3 PRO templates forever - Thank You, Congratulations, Happy New Year' : '50 קרדיטים + 3 תבניות PRO לתמיד - תודה רבה, מזל טוב, שנה טובה', 'credits_pro', true));
+    // --- Promo / reviewer code (additive) ---
+    var promoWrap = document.createElement('div');
+    promoWrap.style.cssText = 'margin:12px 0 4px 0;padding:10px;border:1px dashed #bbb;border-radius:12px;background:#fafafa;';
+    var promoLabel = document.createElement('div');
+    promoLabel.textContent = en ? 'Have a promo code?' : 'יש לך קוד קופון?';
+    promoLabel.style.cssText = 'font-size:13px;font-weight:700;margin-bottom:6px;';
+    promoWrap.appendChild(promoLabel);
+    var promoInput = document.createElement('input');
+    promoInput.setAttribute('placeholder', en ? 'Enter code' : 'הכנס קוד');
+    promoInput.style.cssText = 'width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:14px;box-sizing:border-box;';
+    promoWrap.appendChild(promoInput);
+    var promoBtn = document.createElement('button');
+    promoBtn.textContent = en ? 'Redeem' : 'ממש';
+    promoBtn.style.cssText = 'width:100%;padding:10px;border:none;border-radius:10px;background:#111;color:#fff;cursor:pointer;margin-top:6px;font-size:14px;font-weight:700;';
+    promoBtn.addEventListener('click', async function(){
+      var code = promoInput.value || '';
+      if(!code.trim()){ showMsg(en ? 'Enter a code first' : 'קודם הכנס קוד', true); return; }
+      promoBtn.disabled = true; promoBtn.textContent = en ? 'Checking...' : 'בודק...';
+      try{
+        var fn = window.PersonaBackground && window.PersonaBackground.redeemReviewerCode;
+        if(!fn) throw new Error('redeem not available');
+        var d = await fn(code);
+        showMsg(en ? 'Code redeemed! Credits updated.' : 'הקוד מומש! הקרדיטים עודכנו.', false);
+        setTimeout(function(){ try{ window.location.reload(); }catch(e){} }, 900);
+      }catch(e){ showMsg((en ? 'Invalid code: ' : 'קוד לא תקין: ') + (e && e.message ? e.message : e), true); promoBtn.disabled = false; promoBtn.textContent = en ? 'Redeem' : 'ממש'; }
+    });
+    promoWrap.appendChild(promoBtn);
+    box.appendChild(promoWrap);
     var closeBtn = document.createElement('button');
     closeBtn.textContent = en ? 'Close' : 'סגור';
     closeBtn.style.cssText = 'display:block;width:100%;padding:10px;border:none;border-radius:12px;background:#eee;cursor:pointer;margin-top:4px;';
