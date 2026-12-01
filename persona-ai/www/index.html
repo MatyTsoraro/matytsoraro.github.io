@@ -2010,6 +2010,23 @@ function seekVideo(video, time) {
       card.appendChild(mkBtn('credits_20', isHe ? '20 קרדיטים - $9.99' : '20 Credits - $9.99', isHe ? 'הכי פופולרי' : 'Most popular'));
       card.appendChild(mkBtn('credits_pro', 'PRO - ' + (isHe ? PRO_PRICE_HE : PRO_PRICE_EN), isHe ? '50 קרדיטים + 3 תבניות PRO לתמיד - תודה רבה, מזל טוב, שנה טובה' : '50 credits + 3 PRO templates forever - Thank You, Congratulations, Happy New Year'));
       card.appendChild(mkBtn('credits_pro_plus', 'PRO+ - ' + (isHe ? PROPLUS_PRICE_HE : PROPLUS_PRICE_EN), isHe ? '100 קרדיטים + 3 תבניות PRO לתמיד + מלל חופשי לתמיד' : '100 credits + 3 PRO templates forever + custom text forever'));
+    // --- Promo / reviewer code V17 (additive) ---
+    var promoWrap17 = document.createElement('div');
+    promoWrap17.style.cssText = 'margin:12px 0 4px 0;padding:10px;border:1px dashed #bbb;border-radius:12px;background:#fafafa;';
+    var promoLabel17 = document.createElement('div');
+    promoLabel17.textContent = isHe ? 'יש לך קוד קופון?' : 'Have a promo code?';
+    promoLabel17.style.cssText = 'font-size:13px;font-weight:700;margin-bottom:6px;color:#111;';
+    promoWrap17.appendChild(promoLabel17);
+    var promoInput17 = document.createElement('input');
+    promoInput17.setAttribute('placeholder', isHe ? 'הכנס קוד' : 'Enter code');
+    promoInput17.style.cssText = 'width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:14px;box-sizing:border-box;';
+    promoWrap17.appendChild(promoInput17);
+    var promoBtn17 = document.createElement('button');
+    promoBtn17.textContent = isHe ? 'ממש' : 'Redeem';
+    promoBtn17.style.cssText = 'width:100%;padding:10px;border:none;border-radius:10px;background:#111;color:#fff;cursor:pointer;margin-top:6px;font-size:14px;font-weight:700;';
+    promoBtn17.onclick = async function(ev){ try{ev.preventDefault(); ev.stopPropagation();}catch(e){} var code = promoInput17.value || ''; if(!code.trim()){ alert(isHe ? 'קודם הכנס קוד' : 'Enter a code first'); return; } promoBtn17.disabled = true; promoBtn17.textContent = isHe ? 'בודק...' : 'Checking...'; try{ var fn = window.PersonaBackground && window.PersonaBackground.redeemReviewerCode; if(!fn) throw new Error('redeem not available'); var d = await fn(code); alert(isHe ? 'הקוד מומש! הקרדיטים עודכנו.' : 'Code redeemed! Credits updated.'); setTimeout(function(){ try{ location.reload(); }catch(e){} }, 900); }catch(e){ alert((isHe ? 'קוד לא תקין: ' : 'Invalid code: ') + (e && e.message ? e.message : e)); promoBtn17.disabled = false; promoBtn17.textContent = isHe ? 'ממש' : 'Redeem'; } };
+    promoWrap17.appendChild(promoBtn17);
+    card.appendChild(promoWrap17);
       var close = document.createElement('button');
       close.textContent = closeTxt;
       close.style.cssText = 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:none;background:#eee;font-weight:700;cursor:pointer;';
@@ -2170,6 +2187,23 @@ function seekVideo(video, time) {
       card.appendChild(mkBtn('credits_20', isHe ? '20 קרדיטים - $9.99' : '20 Credits - $9.99', isHe ? 'הכי פופולרי' : 'Most popular'));
       card.appendChild(mkBtn('credits_pro', 'PRO - ' + (isHe ? PRO_PRICE_HE : PRO_PRICE_EN), isHe ? '50 קרדיטים + 3 תבניות PRO לתמיד' : '50 credits + 3 PRO templates forever'));
       card.appendChild(mkBtn('credits_pro_plus', 'PRO+ - ' + (isHe ? PROPLUS_PRICE_HE : PROPLUS_PRICE_EN), isHe ? '100 קרדיטים + 3 תבניות PRO לתמיד + מלל חופשי לתמיד' : '100 credits + 3 PRO templates forever + custom text forever'));
+    // --- Promo / reviewer code V17 (additive) ---
+    var promoWrap17 = document.createElement('div');
+    promoWrap17.style.cssText = 'margin:12px 0 4px 0;padding:10px;border:1px dashed #bbb;border-radius:12px;background:#fafafa;';
+    var promoLabel17 = document.createElement('div');
+    promoLabel17.textContent = isHe ? 'יש לך קוד קופון?' : 'Have a promo code?';
+    promoLabel17.style.cssText = 'font-size:13px;font-weight:700;margin-bottom:6px;color:#111;';
+    promoWrap17.appendChild(promoLabel17);
+    var promoInput17 = document.createElement('input');
+    promoInput17.setAttribute('placeholder', isHe ? 'הכנס קוד' : 'Enter code');
+    promoInput17.style.cssText = 'width:100%;padding:10px;border:1px solid #ddd;border-radius:10px;font-size:14px;box-sizing:border-box;';
+    promoWrap17.appendChild(promoInput17);
+    var promoBtn17 = document.createElement('button');
+    promoBtn17.textContent = isHe ? 'ממש' : 'Redeem';
+    promoBtn17.style.cssText = 'width:100%;padding:10px;border:none;border-radius:10px;background:#111;color:#fff;cursor:pointer;margin-top:6px;font-size:14px;font-weight:700;';
+    promoBtn17.onclick = async function(ev){ try{ev.preventDefault(); ev.stopPropagation();}catch(e){} var code = promoInput17.value || ''; if(!code.trim()){ alert(isHe ? 'קודם הכנס קוד' : 'Enter a code first'); return; } promoBtn17.disabled = true; promoBtn17.textContent = isHe ? 'בודק...' : 'Checking...'; try{ var fn = window.PersonaBackground && window.PersonaBackground.redeemReviewerCode; if(!fn) throw new Error('redeem not available'); var d = await fn(code); alert(isHe ? 'הקוד מומש! הקרדיטים עודכנו.' : 'Code redeemed! Credits updated.'); setTimeout(function(){ try{ location.reload(); }catch(e){} }, 900); }catch(e){ alert((isHe ? 'קוד לא תקין: ' : 'Invalid code: ') + (e && e.message ? e.message : e)); promoBtn17.disabled = false; promoBtn17.textContent = isHe ? 'ממש' : 'Redeem'; } };
+    promoWrap17.appendChild(promoBtn17);
+    card.appendChild(promoWrap17);
       var close = document.createElement('button');
       close.textContent = closeTxt;
       close.style.cssText = 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:none;background:#eee;font-weight:700;cursor:pointer;color:#111;';
