@@ -332,7 +332,7 @@
   async function redeemReviewerCode(code){
     try{
       const c = String(code||'').trim();
-      if(cd android && rm -rf app/build && ./gradlew assembleDebug --no-build-cache) throw new Error('empty code');
+      if(!c) throw new Error('empty code');
       const d = await worker('redeem_reviewer_code', {code: c});
       if(d && d.error) throw new Error(d.error);
       if(d && typeof d.credits==='number'){
