@@ -685,6 +685,7 @@
 						<button id="saveBtn" class="btn btn-light">⬇ שמרו תגובה מונפשת</button>
 						<button id="saveVideoBtn" class="btn">🎬 שמרו וידאו באיכות גבוהה</button>
 						<button id="anotherBtn" class="btn">✨ צרו עוד אחד</button>
+                                                <button id="reportBtn" class="btn">🚩 דווח על תוכן פוגעני</button>
 					</div>
 					<div class="quality-box">
 						<p>לא יצא טוב? קבלו ניסיון חוזר אחד ללא חיוב עבור היצירה הזאת.</p>
@@ -694,6 +695,23 @@
 			</div>
 			<div class="legal">התמונה נשלחת לשירותי AI לצורך היצירה. אין להעלות תמונה של אדם אחר ללא רשות.</div>
 		</main>
+                <div id="reportModal" class="paywall" style="display:none">
+                        <div class="paywall-card">
+                                <button id="closeReportModal" class="close-paywall">x</button>
+                                <h2>🚩 דווח על תוכן פוגעני</h2>
+                                <p class="section-help">הדיווח נשלח לבדיקה ולא פותח אפליקציה אחרת. נשתמש בו כדי לשפר סינון ותוכן.</p>
+                                <div style="text-align:right; display:grid; gap:8px; margin:12px 0">
+                                        <label><input type="radio" name="reportReason" value="offensive" checked> תוכן פוגעני / מעליב</label>
+                                        <label><input type="radio" name="reportReason" value="sexual"> תוכן מיני</label>
+                                        <label><input type="radio" name="reportReason" value="violent"> אלימות</label>
+                                        <label><input type="radio" name="reportReason" value="other"> אחר</label>
+                                </div>
+                                <textarea id="reportDetails" placeholder="פרטים נוספים (לא חובה)" style="width:100%; min-height:64px; padding:10px; border-radius:10px; border:1px solid #ddd"></textarea>
+                                <button id="submitReportBtn" class="btn btn-primary btn-wide" style="margin-top:12px">שלח דיווח</button>
+                                <button id="cancelReportBtn" class="btn btn-light btn-wide" style="margin-top:8px">ביטול</button>
+                        </div>
+                </div>
+
 		<div id="paywall" class="paywall">
 			<div class="paywall-card">
 				<button id="closePaywall" class="close-paywall">×</button>
@@ -1255,7 +1273,7 @@ function seekVideo(video, time) {
 			                        ? `<img src="${url}" alt="תגובה שמורה" decoding="sync" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#0d1020;transform:translateZ(0)">`
 			                        : `<video src="${url}" muted loop playsinline preload="auto" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#0d1020;transform:translateZ(0)"></video>`;
 			                const safeIdAttr = escapeHtml(item.id);
-			                card.innerHTML = `${media}<div class="library-meta"><div class="library-title">${escapeHtml(item.title)}</div><div class="library-date">${new Date(item.createdAt).toLocaleDateString('he-IL')}</div><div class="library-actions"><button type="button" data-share data-share-id="${safeIdAttr}">שתפו</button><button type="button" data-save data-save-id="${safeIdAttr}">שמרו</button><button type="button" data-delete data-delete-id="${safeIdAttr}">מחקו</button></div></div>`;
+			                card.innerHTML = `${media}<div class="library-meta"><div class="library-title">${escapeHtml(item.title)}</div><div class="library-date">${new Date(item.createdAt).toLocaleDateString('he-IL')}</div><div class="library-actions"><button type="button" data-share data-share-id="${safeIdAttr}">שתפו</button><button type="button" data-save data-save-id="${safeIdAttr}">שמרו</button><button type="button" data-report data-report-id="${safeIdAttr}">🚩 דווח</button><button type="button" data-delete data-delete-id="${safeIdAttr}">מחקו</button></div></div>`;
 			                const shareBtnEl = card.querySelector('[data-share]');
 			                shareBtnEl.onclick = async (ev) => {
 			                        ev.preventDefault();
@@ -1580,7 +1598,48 @@ function seekVideo(video, time) {
 				window.scrollTo({ top: 0, behavior: 'smooth' });
 			});
 			$('createBtn').addEventListener('click', createReactionGif);
-			$('shareBtn').addEventListener('click', shareResult);
+			
+                        // v33: AI content reporting - in-app, no exit
+                        let __reportSource = 'result';
+                        let __reportItemId = null;
+                        function openReportModal(source, itemId) {
+                                __reportSource = source || 'result';
+                                __reportItemId = itemId || (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) || 'current';
+                                const m = document.getElementById('reportModal');
+                                if (m) m.style.display = 'flex';
+                        }
+                        function closeReportModal() {
+                                const m = document.getElementById('reportModal');
+                                if (m) m.style.display = 'none';
+                        }
+                        async function submitReport() {
+                                const reasonEl = document.querySelector('input[name="reportReason"]:checked');
+                                const reason = reasonEl ? reasonEl.value : 'offensive';
+                                const details = (document.getElementById('reportDetails')?.value || '').trim();
+                                const payload = { userId: (localStorage.getItem('personaai_userId') || localStorage.getItem('userId') || 'anonymous'), itemId: __reportItemId, source: __reportSource, reason, details, createdAt: new Date().toISOString(), transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
+                                try {
+                                        const stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
+                                        stored.push(payload);
+                                        localStorage.setItem('personaai_reports', JSON.stringify(stored));
+                                } catch (_) {}
+                                try {
+                                        await fetch('https://billowing-shape-1d81.maty-tsoraro.workers.dev/report_content', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                                } catch (_) {}
+                                closeReportModal();
+                                const d = document.getElementById('reportDetails'); if (d) d.value = '';
+                                if (typeof toast === 'function') toast('תודה, הדיווח נשלח ונבדק. נשתמש בו לשיפור הסינון.');
+                        }
+                        document.getElementById('reportBtn')?.addEventListener('click', () => openReportModal('result', null));
+                        document.getElementById('closeReportModal')?.addEventListener('click', closeReportModal);
+                        document.getElementById('cancelReportBtn')?.addEventListener('click', closeReportModal);
+                        document.getElementById('submitReportBtn')?.addEventListener('click', submitReport);
+                        document.getElementById('reportModal')?.addEventListener('click', (e) => { if (e.target && e.target.id === 'reportModal') closeReportModal(); });
+                        document.addEventListener('click', (e) => {
+                                const b = e.target && e.target.closest ? e.target.closest('[data-report]') : null;
+                                if (b) { e.preventDefault(); e.stopPropagation(); openReportModal('library', b.getAttribute('data-report-id')); }
+                        });
+
+                        $('shareBtn').addEventListener('click', shareResult);
 			$('saveBtn').addEventListener('click', () => downloadBlob(lastGif, 'gif'));
 			$('saveVideoBtn').addEventListener('click', () => downloadBlob(lastVideo, 'mp4'));
 			$('anotherBtn').addEventListener('click', () => {
