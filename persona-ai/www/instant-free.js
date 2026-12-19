@@ -244,7 +244,15 @@
     if (!hasPhoto()) { toast('קודם מצלמים סלפי או בוחרים תמונה', true); return Promise.resolve(); }
     var rid = id || activeReactionId();
     var PRO_IDS = { thank_you: 1, congratulations: 1, happy_new_year: 1 };
-    if (PRO_IDS[rid] && !(window.PersonaV11 && window.PersonaV11.isPro)) {
+    var hasPro = false;
+    try {
+      hasPro = !!((window.PersonaV11 && (window.PersonaV11.isPro || window.PersonaV11.isProPlus)) ||
+        (window.PersonaV16 && ((window.PersonaV16.isPro && window.PersonaV16.isPro()) || (window.PersonaV16.isProPlus && window.PersonaV16.isProPlus()))) ||
+        (window.PersonaBilling && ((window.PersonaBilling.isPro && window.PersonaBilling.isPro()) || (window.PersonaBilling.isProPlus && window.PersonaBilling.isProPlus()))) ||
+        localStorage.getItem('persona_is_pro') === '1' || localStorage.getItem('persona_is_pro_plus') === '1' ||
+        localStorage.getItem('personaai_is_pro') === '1' || localStorage.getItem('personaai_is_pro_plus') === '1');
+    } catch (e) {}
+    if (PRO_IDS[rid] && !hasPro) {
       toast('התבנית הזאת למנויי PRO בלבד', true);
       var pw = $('paywall'); if (pw) pw.classList.add('show');
       return Promise.resolve();

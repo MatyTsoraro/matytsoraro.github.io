@@ -13,7 +13,8 @@
     analyze_idea: 1,
     generate_background_only: 1,
     generate_animated_reaction: 1,
-    create_job: 1
+    create_job: 1,
+    check_video: 1
   };
   var NOTICE_HE = 'סצנת ה-AI הפרימיום מושבתת זמנית לשדרוג אבטחה. הקרדיטים וה-PRO שלכם נשמרים, ורכישות חדשות מושבתות עד שהשירות יחזור. היצירה החינמית במכשיר עובדת בלי הגבלה.';
   var NOTICE_EN = 'Premium AI scenes are temporarily paused for a security upgrade. Your credits and PRO are preserved, and new purchases are paused until it returns. Free on-device creation is unlimited.';
@@ -66,7 +67,7 @@
 
   function pausedPurchase() {
     toast(notice());
-    return Promise.resolve({ success: false, code: 'PREMIUM_PAUSED_SECURITY' });
+    var err = new Error(notice()); err.code = 'PREMIUM_PAUSED_SECURITY'; return Promise.reject(err);
   }
   ['buyRealPack', 'buyPack', 'buyProPack', 'buyProPlusPack', 'buyPackV16'].forEach(function (name) {
     try {
