@@ -53,7 +53,7 @@
     const res = await fetch(WORKER_URL, {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({action, userId: getUserId(), lang: (navigator.language||'he').startsWith('en')?'en':'he', ...body})
+      body: JSON.stringify({...body, action, userId: (window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : getUserId(), lang: (navigator.language||'he').startsWith('en')?'en':'he'})
     });
     const data = await res.json().catch(()=>({}));
     if(!res.ok && !data.error) throw new Error('Worker '+res.status);

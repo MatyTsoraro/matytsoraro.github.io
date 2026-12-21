@@ -1,9 +1,19 @@
 # PersonaAI Worker security — required before premium re-enable
 
-Version 1.0.0.30 (versionCode 34) makes free on-device Instant reactions the
-main product and pauses new premium FAL creation plus new credit purchases.
+Version 1.0.0.31 (versionCode 35) re-enables premium FAL creation and credit
+purchases against the fixed Worker: the client sends `userId` on every call
+and `userId` + `jobId` on every job-scoped/expensive action
+(`generate_background_only`, `generate_animated_reaction`, `check_video`,
+`get_job`, `link_job`, `fail_job`), and `premium-guard.js` is removed.
+Deploy order matters: publish the fixed Worker first (or together), because
+v31 premium calls are rejected by design if the Worker does not verify jobs,
+and old versions keep working only until the fixed Worker closes the
+unauthenticated path. Free on-device Instant reactions remain available.
 Existing credits, PRO/PRO+ entitlements, purchase restore, library access and
 already-created pending jobs are preserved.
+
+Version 1.0.0.30 (versionCode 34) made free on-device Instant reactions the
+main product and paused new premium FAL creation plus new credit purchases.
 
 ## Why premium is paused
 
