@@ -1001,6 +1001,7 @@
 				delete payload.statusUrl;
 				delete payload.responseUrl;
 				payload.userId = currentUserId();
+				if (!JOB_SCOPED_ACTIONS[payload.action]) delete payload.jobId;
 				if (JOB_SCOPED_ACTIONS[payload.action]) {
 					payload.jobId = payload.jobId || window._v11JobId || undefined;
 				}
@@ -1080,13 +1081,17 @@
 						if (data.statusUrl) job.statusUrl = data.statusUrl;
 						if (data.responseUrl) job.responseUrl = data.responseUrl;
 						if (data.videoUrl) return data.videoUrl;
-						if (data.status === 'failed') throw new Error(data.error || 'יצירת הווידאו נכשלה');
+						if (data.status === 'failed') { const e = new Error(data.error || 'יצירת הווידאו נכשלה'); e.code = data.code || 'JOB_FAILED'; e.terminal = true; throw e; }
 					} catch (error) {
-						if (/נכשלה|failed|cancelled/i.test(error.message)) throw error;
+						// Terminal: job/auth errors from the fixed Worker (4xx except
+						// 429) and explicit failures must surface immediately, not
+						// after the 180s polling timeout. Transient network/5xx/429 retry.
+						if (error.terminal || (error.status >= 400 && error.status < 500 && error.status !== 429)) throw error;
+						if (/נכשלה|cancelled/i.test(error.message)) throw error; // not /failed/: 'Failed to fetch' is transient
 						if (attempt > 3) console.warn('Polling retry:', error.message);
 					}
 				}
-				throw new Error('היצירה נמשכת זמן רב מדי. הקרדיט הוחזר, אפשר לנסות שוב.');
+				throw new Error('היצירה נמשכת זמן רב מדי. אפשר לנסות שוב בעוד רגע.');
 			}
 
 			async function fetchVideoBlob(videoUrl) {
@@ -1408,6 +1413,7 @@ function seekVideo(video, time) {
 
 				isBusy = true;
 				window._v11JobId = null;
+				try { localStorage.removeItem('persona_pending_job_v31'); } catch (_) {}
 				$('createBtn').disabled = true;
 				$('createBtn').textContent = '⏳ יוצרים את התגובה...';
 				$('result').classList.remove('show');
@@ -1428,7 +1434,8 @@ function seekVideo(video, time) {
 					}
 
 					if (selectedReaction && selectedReaction.isPro && window.PersonaV11 && !window.PersonaV11.isPro) {
-                                                $('paywall').classList.add('show');
+                                                if (window.openPackChooserV16) window.openPackChooserV16('PRO_REQUIRED');
+                                                else $('paywall').classList.add('show');
                                                 throw new Error(window.PersonaV11.getLang() === 'en' ? 'This template is for Pro only.' : 'תבנית זו למנויי פרו בלבד.');
                                         }
                                         if (window.PersonaV11 && window.PersonaV11.createServerJob) {
@@ -1436,7 +1443,11 @@ function seekVideo(video, time) {
                                                 if (!_job.ok) {
                                                         try { console.warn('create_job failed', _job.code || '?'); } catch(e){}
                                                         // v28: paywall ONLY on credit/PRO codes. 400/500 errors (e.g. SERVER_ERROR, MISSING_PROMPT) must NOT open paywall.
-                                                        if (_job.code === 'NO_CREDITS' || _job.code === 'PRO_REQUIRED' || _job.code === 'PRO_PLUS_REQUIRED') {
+                                                        if (_job.code === 'PRO_REQUIRED' || _job.code === 'PRO_PLUS_REQUIRED') {
+                                                                // Old paywall only sells credits_20, which does not unlock PRO.
+                                                                if (window.openPackChooserV16) window.openPackChooserV16(_job.code);
+                                                                else $('paywall').classList.add('show');
+                                                        } else if (_job.code === 'NO_CREDITS') {
                                                                 $('paywall').classList.add('show');
                                                         }
                                                         throw new Error(_job.message || 'No credits');
@@ -1658,7 +1669,7 @@ function seekVideo(video, time) {
                                 const reasonEl = document.querySelector('input[name="reportReason"]:checked');
                                 const reason = reasonEl ? reasonEl.value : 'offensive';
                                 const details = (document.getElementById('reportDetails')?.value || '').trim();
-                                const payload = { userId: (localStorage.getItem('personaai_userId') || localStorage.getItem('userId') || 'anonymous'), itemId: __reportItemId, source: __reportSource, reason, details, createdAt: new Date().toISOString(), transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
+                                const payload = { userId: ((window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11') || 'anonymous')), itemId: __reportItemId, source: __reportSource, reason, details, createdAt: new Date().toISOString(), transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
                                 try {
                                         const stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
                                         stored.push(payload);

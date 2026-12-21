@@ -95,13 +95,23 @@
       return { ok: false, code: r && r.code ? r.code : 'SERVER_ERROR', message: (r && r.error) || 'Server error' };
     } catch (e) { return { ok: false, code: 'OFFLINE', message: 'No connection' }; }
   }
-  async function linkJob(jobId, falRequestId) { try { await serverCall('link_job', { jobId, falRequestId }); } catch (_) {} }
+  async function linkJob(jobId, falRequestId) {
+    try {
+      const r = await serverCall('link_job', { jobId, falRequestId });
+      if (r && (r.error || r.code)) console.warn('link_job rejected', r.code || r.error);
+      return r;
+    } catch (e) { console.warn('link_job failed', e && e.message); return null; }
+  }
   async function failJob(jobId, err) {
-    try { if (localStorage.getItem('persona_pending_job_v31') === jobId) localStorage.removeItem('persona_pending_job_v31'); } catch (_) {}
     try {
       const r = await serverCall('fail_job', { jobId, error: String(err || '').slice(0, 500) });
+      if (r && r.status === 'ok') {
+        // Clear the pending marker only after the server acked the refund path.
+        try { if (localStorage.getItem('persona_pending_job_v31') === jobId) localStorage.removeItem('persona_pending_job_v31'); } catch (_) {}
+      } else if (r && (r.error || r.code)) console.warn('fail_job rejected', r.code || r.error);
       if (r && typeof r.credits === 'number') syncLocalCredits(r.credits);
-    } catch (_) {}
+      return r;
+    } catch (e) { console.warn('fail_job failed', e && e.message); return null; }
   }
   async function verifyPurchase(productId, purchaseToken) {
     const r = await serverCall('verify_purchase', { productId, purchaseToken });

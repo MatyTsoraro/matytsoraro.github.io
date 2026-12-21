@@ -314,7 +314,7 @@
     wrap.innerHTML =
       '<button id="instantBtn" class="btn btn-green btn-wide" style="font-size:18px;padding:16px">⚡ צרו חינם עכשיו (במכשיר, בלי קרדיט)</button>' +
       '<button id="instantPackBtn" class="btn btn-wide">🎁 צרו חבילת 6 תגובות חינם</button>' +
-      '<div class="section-help" style="text-align:center">היצירה המהירה קורית במכשיר שלכם: התמונה לא נשלחת לשום שרת. סצנת ה-AI הפרימיום מושבתת זמנית לשדרוג אבטחה; הקרדיטים שלכם נשמרים.</div>';
+      '<div class="section-help" style="text-align:center">היצירה המהירה קורית במכשיר שלכם: התמונה לא נשלחת לשום שרת. סצנת ה-AI הפרימיום למטה עולה קרדיט אחד.</div>';
     createBtn.parentNode.insertBefore(wrap, createBtn);
     createBtn.textContent = '🎬 סצנת AI פרימיום (קרדיט אחד)';
     ['retakeBtn', 'anotherBtn', 'createBtn'].forEach(function (id) {
