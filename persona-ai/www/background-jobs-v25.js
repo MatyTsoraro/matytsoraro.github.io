@@ -53,7 +53,7 @@
     const res = await fetch(WORKER_URL, {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({action, userId: getUserId(), lang: (navigator.language||'he').startsWith('en')?'en':'he', ...body})
+      body: JSON.stringify({...body, action, userId: (window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : getUserId(), lang: (navigator.language||'he').startsWith('en')?'en':'he'})
     });
     const data = await res.json().catch(()=>({}));
     if(!res.ok && !data.error) throw new Error('Worker '+res.status);
@@ -111,6 +111,11 @@
     while(Date.now()-start < 10*60*1000){
       try{
         const d = await worker('get_job', {jobId});
+        if(d && d.code && ['JOB_NOT_FOUND','JOB_FORBIDDEN','JOB_REQUIRED'].includes(d.code)){
+          const pend = getPending().filter(j=>j.jobId!==jobId); savePending(pend);
+          try{ if(localStorage.getItem('persona_pending_job_v31')===jobId) localStorage.removeItem('persona_pending_job_v31'); }catch(e){}
+          polling.delete(jobId); hideBanner(); return;
+        }
         if(d.status==='completed' && d.videoUrl){
           await onJobCompleted(jobId, d);
           polling.delete(jobId);
@@ -137,6 +142,7 @@
   async function onJobCompleted(jobId, data){
     // data.videoUrl is the fal mp4. Convert to GIF via existing app logic if present, else save mp4 as reaction
     const pend = getPending().filter(j=>j.jobId!==jobId); savePending(pend);
+    try{ if(localStorage.getItem('persona_pending_job_v31')===jobId) localStorage.removeItem('persona_pending_job_v31'); }catch(e){}
     // Try to use app's own converter if it exists
     let gifUrl = data.videoUrl;
     let gifBlob = null;
@@ -175,6 +181,7 @@
 
   async function onJobFailed(jobId, data){
     const pend = getPending().filter(j=>j.jobId!==jobId); savePending(pend);
+    try{ if(localStorage.getItem('persona_pending_job_v31')===jobId) localStorage.removeItem('persona_pending_job_v31'); }catch(e){}
     // Server already refunded 1 credit on failed - sync
     await syncCredits();
     hideBanner();
@@ -241,7 +248,7 @@
         try{
           const cap2 = window.Capacitor;
           const NP2 = cap2 && cap2.Plugins && cap2.Plugins.NativePurchases;
-          if (NP2 && NP2.consumePurchase && purchases.length) {
+          if (NP2 && NP2.consumePurchase && purchases.length && (typeof d.restored !== 'number' || d.restored > 0)) {
             for (const p of purchases) {
               if (p.productId === 'credits_pro' || p.productId === 'credits_pro_plus' || p.productId === 'credits_proplus' || p.productId === 'pro_plus' || p.productId === 'proplus') continue;
               try { await NP2.consumePurchase({ purchaseToken: p.purchaseToken }); } catch(e){}

@@ -966,17 +966,56 @@
 				$('createBtn').textContent = '✨ צרו את התגובה שלי';
 			}
 
+			// v31: the fixed Worker requires userId on every call and
+			// userId+jobId on every job-scoped/expensive action
+			// (generate_background_only, generate_animated_reaction,
+			// check_video, get_job, link_job, fail_job). Inject them here
+			// so no call site can forget; analyze_idea runs before
+			// create_job, so it gets userId only (no stale jobId).
+			const JOB_SCOPED_ACTIONS = {
+				generate_background_only: 1, generate_animated_reaction: 1,
+				check_video: 1, get_job: 1, link_job: 1, fail_job: 1,
+			};
+			function currentUserId() {
+				try {
+					if (window.PersonaV11 && window.PersonaV11.getUserId) return window.PersonaV11.getUserId();
+					return localStorage.getItem('persona_user_id_v11') || undefined;
+				} catch (_) { return undefined; }
+			}
+			function friendlyApiError(data, status) {
+				const en = window.PersonaV11 && window.PersonaV11.getLang && window.PersonaV11.getLang() === 'en';
+				const code = data && data.code;
+				let msg = (data && (data.error || data.message)) || '';
+				if (code === 'NO_CREDITS') msg = en ? 'No credits left. Choose a pack to continue.' : 'נגמרו הקרדיטים. אפשר לבחור חבילת תגובות כדי להמשיך.';
+				else if (code === 'RATE_LIMITED') msg = en ? 'Too many requests right now. Wait a minute and try again.' : 'יותר מדי בקשות כרגע. חכו דקה ונסו שוב.';
+				else if (code === 'DAILY_CAP') msg = en ? 'Daily creation limit reached. Try again tomorrow — free on-device reactions still work.' : 'הגעתם למכסת היצירות היומית. נסו מחר — היצירה החינמית במכשיר עדיין עובדת.';
+				else if (!msg) msg = en ? `Server error ${status}` : `שגיאת שרת ${status}`;
+				const err = new Error(msg);
+				err.code = code || ('HTTP_' + status);
+				err.status = status;
+				return err;
+			}
 			async function api(body) {
+				const payload = Object.assign({}, body);
+				// Worker derives FAL URLs from the stored requestId; never send client URLs.
+				delete payload.statusUrl;
+				delete payload.responseUrl;
+				payload.userId = currentUserId();
+				if (!JOB_SCOPED_ACTIONS[payload.action]) delete payload.jobId;
+				if (JOB_SCOPED_ACTIONS[payload.action]) {
+					payload.jobId = payload.jobId || window._v11JobId || undefined;
+				}
 				const response = await fetch(WORKER_URL, {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(body),
+					body: JSON.stringify(payload),
 				});
 				let data = {};
 				try {
 					data = await response.json();
 				} catch (_) {}
-				if (!response.ok && response.status !== 202) throw new Error(data.error || `שגיאת שרת ${response.status}`);
+				if (!response.ok && response.status !== 202) throw friendlyApiError(data, response.status);
+				if (data && data.status === 'error') throw friendlyApiError(data, response.status);
 				return data;
 			}
 
@@ -1035,21 +1074,24 @@
 					setProgress(Math.min(82, 48 + attempt * 1.4), `מנפישים את התגובה... ${seconds} שניות`, 'animate');
 					try {
 						const data = await api({
-							action: 'check_video', jobId: (typeof window !== 'undefined' && window._v11JobId) ? window._v11JobId : undefined,
+							action: 'check_video',
+							jobId: job.jobId || window._v11JobId || undefined,
 							requestId: job.requestId,
-							statusUrl: job.statusUrl,
-							responseUrl: job.responseUrl,
 						});
 						if (data.statusUrl) job.statusUrl = data.statusUrl;
 						if (data.responseUrl) job.responseUrl = data.responseUrl;
 						if (data.videoUrl) return data.videoUrl;
-						if (data.status === 'failed') throw new Error(data.error || 'יצירת הווידאו נכשלה');
+						if (data.status === 'failed') { const e = new Error(data.error || 'יצירת הווידאו נכשלה'); e.code = data.code || 'JOB_FAILED'; e.terminal = true; throw e; }
 					} catch (error) {
-						if (/נכשלה|failed|cancelled/i.test(error.message)) throw error;
+						// Terminal: job/auth errors from the fixed Worker (4xx except
+						// 429) and explicit failures must surface immediately, not
+						// after the 180s polling timeout. Transient network/5xx/429 retry.
+						if (error.terminal || (error.status >= 400 && error.status < 500 && error.status !== 429)) throw error;
+						if (/נכשלה|cancelled/i.test(error.message)) throw error; // not /failed/: 'Failed to fetch' is transient
 						if (attempt > 3) console.warn('Polling retry:', error.message);
 					}
 				}
-				throw new Error('היצירה נמשכת זמן רב מדי. הקרדיט הוחזר, אפשר לנסות שוב.');
+				throw new Error('היצירה נמשכת זמן רב מדי. אפשר לנסות שוב בעוד רגע.');
 			}
 
 			async function fetchVideoBlob(videoUrl) {
@@ -1370,6 +1412,8 @@ function seekVideo(video, time) {
 				if (isCustomCreation && customPrompt.length < 3) return toast('כתבו לפחות שלושה תווים כדי לתאר את הסצנה', true);
 
 				isBusy = true;
+				window._v11JobId = null;
+				try { localStorage.removeItem('persona_pending_job_v31'); } catch (_) {}
 				$('createBtn').disabled = true;
 				$('createBtn').textContent = '⏳ יוצרים את התגובה...';
 				$('result').classList.remove('show');
@@ -1390,21 +1434,27 @@ function seekVideo(video, time) {
 					}
 
 					if (selectedReaction && selectedReaction.isPro && window.PersonaV11 && !window.PersonaV11.isPro) {
-                                                $('paywall').classList.add('show');
+                                                if (window.openPackChooserV16) window.openPackChooserV16('PRO_REQUIRED');
+                                                else $('paywall').classList.add('show');
                                                 throw new Error(window.PersonaV11.getLang() === 'en' ? 'This template is for Pro only.' : 'תבנית זו למנויי פרו בלבד.');
                                         }
                                         if (window.PersonaV11 && window.PersonaV11.createServerJob) {
                                                 const _job = await window.PersonaV11.createServerJob(selectedReaction ? selectedReaction.id : 'custom', prompt);
                                                 if (!_job.ok) {
-                                                        try { alert('DIAG job failed\ncode=' + (_job.code||'?') + '\nmsg=' + (_job.message||'?') + '\nuserId=' + (window.PersonaV11 && window.PersonaV11.getUserId ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11')||'?'))); } catch(e){}
+                                                        try { console.warn('create_job failed', _job.code || '?'); } catch(e){}
                                                         // v28: paywall ONLY on credit/PRO codes. 400/500 errors (e.g. SERVER_ERROR, MISSING_PROMPT) must NOT open paywall.
-                                                        if (_job.code === 'NO_CREDITS' || _job.code === 'PRO_REQUIRED' || _job.code === 'PRO_PLUS_REQUIRED') {
+                                                        if (_job.code === 'PRO_REQUIRED' || _job.code === 'PRO_PLUS_REQUIRED') {
+                                                                // Old paywall only sells credits_20, which does not unlock PRO.
+                                                                if (window.openPackChooserV16) window.openPackChooserV16(_job.code);
+                                                                else $('paywall').classList.add('show');
+                                                        } else if (_job.code === 'NO_CREDITS') {
                                                                 $('paywall').classList.add('show');
                                                         }
                                                         throw new Error(_job.message || 'No credits');
                                                 }
                                                 window._v11JobId = _job.jobId;
-                                                transaction = { id: _job.jobId, success: true, complete: function(){}, refund: function(){ if (window._v11JobId && window.PersonaV11) window.PersonaV11.failJob(window._v11JobId, 'cancelled'); } };
+                                                const _createdJobId = _job.jobId;
+                                                transaction = { id: _createdJobId, success: true, complete: function(){}, refund: function(){ if (window.PersonaV11) window.PersonaV11.failJob(_createdJobId, 'cancelled'); } };
                                                 currentTransactionId = _job.jobId;
                                         } else if (window.PersonaBilling?.spendCreditsOrRefund) {
                                                 transaction = window.PersonaBilling.spendCreditsOrRefund(CREATION_COST, { prompt: currentPromptLabel });
@@ -1418,6 +1468,7 @@ function seekVideo(video, time) {
 					setProgress(8, 'יוצרים סצנה חדשה במיוחד בשבילכם...', 'background');
 					const backgroundData = await api({
 						action: 'generate_background_only',
+						jobId: window._v11JobId || undefined,
 						prompt,
 						scenePlan: ideaCheck.scenePlan || null,
 					});
@@ -1431,6 +1482,7 @@ function seekVideo(video, time) {
 					setProgress(43, 'הסצנה מוכנה. מתחילים להנפיש...', 'animate');
 					const queued = await api({
 						action: 'generate_animated_reaction',
+						jobId: window._v11JobId || undefined,
 						image: composedImage,
 						prompt,
 						scenePlan: ideaCheck.scenePlan || null,
@@ -1438,9 +1490,8 @@ function seekVideo(video, time) {
 					if (!queued.requestId) throw new Error('מנוע הווידאו לא התחיל את העבודה');
                                         if (window._v11JobId && queued.requestId && window.PersonaV11) { await window.PersonaV11.linkJob(window._v11JobId, queued.requestId); }
 					const videoUrl = await waitForVideo({
+						jobId: window._v11JobId || undefined,
 						requestId: queued.requestId,
-						statusUrl: queued.statusUrl,
-						responseUrl: queued.responseUrl,
 					});
 
 					setProgress(83, 'הווידאו מוכן. יוצרים GIF...', 'animate');
@@ -1471,13 +1522,14 @@ function seekVideo(video, time) {
 						toast('התגובה מוכנה כווידאו שקט באיכות גבוהה.');
 					}
 					transaction?.complete?.({ format: lastGif ? 'animated_reaction_and_video' : 'video' });
-                                        // v29: finalize server job -> Worker deducts 1 credit ONLY in get_job on completed.
-                                        // Foreground flow never called get_job, so credits stayed 1. Retry up to 3x.
+                                        // v31: credit is reserved/deducted by the Worker before the first
+                                        // paid FAL call and refunded once on final failure. get_job here
+                                        // only confirms completion and re-syncs the balance. Retry up to 3x.
                                         if (window._v11JobId && window.PersonaV11 && window.PersonaV11.serverCall) {
                                                 try {
                                                         for (let attempt = 0; attempt < 3; attempt++) {
                                                                 const fin = await window.PersonaV11.serverCall('get_job', { jobId: window._v11JobId });
-                                                                if (fin && fin.status === 'completed') { try { await window.PersonaV11.syncBalance(); } catch (_) {} break; }
+                                                                if (fin && fin.status === 'completed') { try { localStorage.removeItem('persona_pending_job_v31'); } catch (_) {} try { await window.PersonaV11.syncBalance(); } catch (_) {} break; }
                                                                 if (fin && fin.status === 'failed') break;
                                                                 if (attempt < 2) await new Promise(r => setTimeout(r, 3000));
                                                         }
@@ -1489,6 +1541,7 @@ function seekVideo(video, time) {
 					$('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
 					toast('ה-GIF שלכם מוכן 🎉');
 				} catch (error) {
+					if (error && error.code === 'NO_CREDITS') { try { $('paywall').classList.add('show'); } catch (_) {} }
 					if (transaction?.refund) transaction.refund();
 					setProgress(0, error.message || 'משהו השתבש', 'background');
 					toast(error.message || 'משהו השתבש ביצירה', true);
@@ -1616,7 +1669,7 @@ function seekVideo(video, time) {
                                 const reasonEl = document.querySelector('input[name="reportReason"]:checked');
                                 const reason = reasonEl ? reasonEl.value : 'offensive';
                                 const details = (document.getElementById('reportDetails')?.value || '').trim();
-                                const payload = { userId: (localStorage.getItem('personaai_userId') || localStorage.getItem('userId') || 'anonymous'), itemId: __reportItemId, source: __reportSource, reason, details, createdAt: new Date().toISOString(), transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
+                                const payload = { userId: ((window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11') || 'anonymous')), itemId: __reportItemId, source: __reportSource, reason, details, createdAt: new Date().toISOString(), transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
                                 try {
                                         const stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
                                         stored.push(payload);
@@ -2343,6 +2396,5 @@ function seekVideo(video, time) {
 
   <script src="background-jobs-v25.js"></script>
   <script src="instant-free.js"></script>
-  <script src="premium-guard.js"></script>
 </body>
 </html>

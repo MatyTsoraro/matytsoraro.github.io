@@ -30,7 +30,7 @@
     const res = await fetch(WORKER_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ action, userId: getUserId(), lang: getLang() }, extra || {})),
+      body: JSON.stringify(Object.assign({}, extra || {}, { action, userId: getUserId(), lang: getLang() })),
     });
     const text = await res.text();
     try { return JSON.parse(text); } catch (_) { return { error: text, status: res.status }; }
@@ -82,22 +82,36 @@
       const r = await serverCall('create_job', payload);
       if (r && r.status === 'ok' && r.jobId) {
         window._v11JobId = r.jobId;
+        try { localStorage.setItem('persona_pending_job_v31', r.jobId); } catch (_) {}
         window.PersonaV11.balance = r.credits;
         syncLocalCredits(r.credits);
         return { ok: true, jobId: r.jobId, credits: r.credits };
       }
       if (r && r.code === 'PRO_REQUIRED') return { ok: false, code: 'PRO_REQUIRED', message: r.error || 'Pro only' };
       if (r && r.code === 'PRO_PLUS_REQUIRED') return { ok: false, code: 'PRO_PLUS_REQUIRED', message: r.error || 'Pro+ only' };
-      if (r && r.code === 'NO_CREDITS') return { ok: false, code: 'NO_CREDITS', message: r.error || 'No credits' };
+      if (r && r.code === 'NO_CREDITS') return { ok: false, code: 'NO_CREDITS', message: getLang() === 'en' ? 'No credits left. Choose a pack to continue.' : 'נגמרו הקרדיטים. אפשר לבחור חבילת תגובות כדי להמשיך.' };
+      if (r && r.code === 'RATE_LIMITED') return { ok: false, code: 'RATE_LIMITED', message: getLang() === 'en' ? 'Too many requests right now. Wait a minute and try again.' : 'יותר מדי בקשות כרגע. חכו דקה ונסו שוב.' };
+      if (r && r.code === 'DAILY_CAP') return { ok: false, code: 'DAILY_CAP', message: getLang() === 'en' ? 'Daily creation limit reached. Try again tomorrow.' : 'הגעתם למכסת היצירות היומית. נסו מחר.' };
       return { ok: false, code: r && r.code ? r.code : 'SERVER_ERROR', message: (r && r.error) || 'Server error' };
     } catch (e) { return { ok: false, code: 'OFFLINE', message: 'No connection' }; }
   }
-  async function linkJob(jobId, falRequestId) { try { await serverCall('link_job', { jobId, falRequestId }); } catch (_) {} }
+  async function linkJob(jobId, falRequestId) {
+    try {
+      const r = await serverCall('link_job', { jobId, falRequestId });
+      if (r && (r.error || r.code)) console.warn('link_job rejected', r.code || r.error);
+      return r;
+    } catch (e) { console.warn('link_job failed', e && e.message); return null; }
+  }
   async function failJob(jobId, err) {
     try {
       const r = await serverCall('fail_job', { jobId, error: String(err || '').slice(0, 500) });
+      if (r && r.status === 'ok') {
+        // Clear the pending marker only after the server acked the refund path.
+        try { if (localStorage.getItem('persona_pending_job_v31') === jobId) localStorage.removeItem('persona_pending_job_v31'); } catch (_) {}
+      } else if (r && (r.error || r.code)) console.warn('fail_job rejected', r.code || r.error);
       if (r && typeof r.credits === 'number') syncLocalCredits(r.credits);
-    } catch (_) {}
+      return r;
+    } catch (e) { console.warn('fail_job failed', e && e.message); return null; }
   }
   async function verifyPurchase(productId, purchaseToken) {
     const r = await serverCall('verify_purchase', { productId, purchaseToken });
@@ -109,6 +123,7 @@
     if (r && typeof r.credits === 'number') syncLocalCredits(r.credits);
     return r;
   }
+  try { const _pendingJob = localStorage.getItem('persona_pending_job_v31'); if (_pendingJob) window._v11JobId = _pendingJob; } catch (_) {}
   window.PersonaV11 = { getUserId, getLang, setLang, serverCall, syncBalance, ensureFree, createServerJob, linkJob, failJob, verifyPurchase, restorePurchases, localize, balance: null, isPro: false, isProPlus: false, freeClaimed: false, WORKER_URL };
   document.addEventListener('DOMContentLoaded', () => { setTimeout(() => { syncBalance().then(() => ensureFree()).catch(() => {}); }, 300); });
   document.addEventListener('DOMContentLoaded', () => {
