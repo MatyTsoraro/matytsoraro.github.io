@@ -53,7 +53,8 @@
       shareText: 'יצרתי תגובה אישית ב-PersonaAI 😂 נסו גם: ',
       gifSaved: 'ה-GIF נשמר במכשיר',
       noVideo: 'לתגובה המהירה אין וידאו — שמרו את ה-GIF',
-      shareFailed: 'השיתוף נכשל, נסו שוב'
+      shareFailed: 'השיתוף נכשל, נסו שוב',
+      shareTitle: 'שתפו'
     },
     en: {
       createFree: '⚡ Create free now (on-device, no credits)',
@@ -75,20 +76,28 @@
       shareText: 'I made my own reaction GIF with PersonaAI 😂 Try it too: ',
       gifSaved: 'GIF saved to your device',
       noVideo: 'Instant reactions have no video — save the GIF',
-      shareFailed: 'Sharing failed, please try again'
+      shareFailed: 'Sharing failed, please try again',
+      shareTitle: 'Share'
     }
   };
   function getLang() {
-    try {
-      if (window.PersonaV11 && window.PersonaV11.getLang) {
-        var v = window.PersonaV11.getLang();
-        if (v === 'he' || v === 'en') return v;
-      }
-    } catch (e) {}
+    var savedReadable = false;
     try {
       var saved = localStorage.getItem('persona_lang_v11');
+      savedReadable = true;
       if (saved === 'he' || saved === 'en') return saved;
     } catch (e) {}
+    // PersonaV11.getLang falls back to 'he' when localStorage throws, so
+    // only trust it when storage was readable; otherwise the device
+    // language below decides (non-Hebrew device must still get English).
+    if (savedReadable) {
+      try {
+        if (window.PersonaV11 && window.PersonaV11.getLang) {
+          var v = window.PersonaV11.getLang();
+          if (v === 'he' || v === 'en') return v;
+        }
+      } catch (e) {}
+    }
     try {
       var nav = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
       return nav.indexOf('he') === 0 ? 'he' : 'en';
@@ -107,6 +116,7 @@
   function toast(msg, err) {
     var t = $('toast');
     if (!t) { alert(msg); return; }
+    t.setAttribute('dir', getLang() === 'en' ? 'ltr' : 'rtl');
     t.textContent = msg; t.className = 'toast' + (err ? ' error' : ''); t.style.display = 'block';
     clearTimeout(t._instantTimer); t._instantTimer = setTimeout(function () { t.style.display = 'none'; }, 3200);
   }
@@ -295,14 +305,14 @@
     var result = $('result');
     if (result) { result.classList.add('show'); try { result.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {} }
     var help = $('resultHelp');
-    if (help) help.textContent = t('resultHelp');
+    if (help) { help.setAttribute('dir', getLang() === 'en' ? 'ltr' : 'rtl'); help.textContent = t('resultHelp'); }
   }
 
   function shareBlob(blob, label) {
     var text = t('shareText') + PLAY_LINK;
     if (window.PersonaNativeShare && window.PersonaNativeShare.shareBlob) {
       return Promise.resolve()
-        .then(function () { return window.PersonaNativeShare.shareBlob(blob, 'instant', 'gif'); })
+        .then(function () { return window.PersonaNativeShare.shareBlob(blob, 'instant', 'gif', text, t('shareTitle')); })
         .catch(function () { return shareFallback(blob, text); });
     }
     return shareFallback(blob, text);
@@ -332,7 +342,7 @@
         localStorage.getItem('persona_is_pro') === '1' || localStorage.getItem('persona_is_pro_plus') === '1' ||
         localStorage.getItem('personaai_is_pro') === '1' || localStorage.getItem('personaai_is_pro_plus') === '1');
     } catch (e) {}
-    if (PRO_IDS[rid] && !hasPro) {
+    if (Object.prototype.hasOwnProperty.call(PRO_IDS, rid) && !hasPro) {
       toast(t('proOnly'), true);
       var pw = $('paywall'); if (pw) pw.classList.add('show');
       return Promise.resolve();
@@ -401,7 +411,20 @@
     wrap.querySelector('#instantPackBtn').textContent = t('createPack');
     wrap.querySelector('.section-help').textContent = t('help');
     createBtn.parentNode.insertBefore(wrap, createBtn);
+    createBtn.setAttribute('dir', getLang() === 'en' ? 'ltr' : 'rtl');
     createBtn.textContent = t('premiumBtn');
+    // index.html handlers (select reaction / custom idea / another /
+    // premium finish) reset #createBtn to a Hebrew generic label, which
+    // would erase the localized premium label and its 1-credit note in
+    // the normal flow. Restore it, but never clobber the creating state.
+    if (typeof MutationObserver !== 'undefined' && !(createBtn.dataset && createBtn.dataset.instantPremiumGuard)) {
+      if (createBtn.dataset) createBtn.dataset.instantPremiumGuard = '1';
+      new MutationObserver(function () {
+        var label = t('premiumBtn');
+        var current = createBtn.textContent || '';
+        if (current !== label && current.indexOf('⏳') !== 0) createBtn.textContent = label;
+      }).observe(createBtn, { childList: true, characterData: true, subtree: true });
+    }
     ['retakeBtn', 'anotherBtn', 'createBtn'].forEach(function (id) {
       var el = $(id);
       if (el && !(el.dataset && el.dataset.instantCleanup)) {
