@@ -695,18 +695,19 @@
 			</div>
 			<div class="legal">התמונה נשלחת לשירותי AI לצורך היצירה. אין להעלות תמונה של אדם אחר ללא רשות.</div>
 		</main>
-                <div id="reportModal" class="paywall" style="display:none">
+                <div id="reportModal" class="paywall" style="display:none" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
                         <div class="paywall-card">
-                                <button id="closeReportModal" class="close-paywall">x</button>
-                                <h2>🚩 דווח על תוכן פוגעני</h2>
-                                <p class="section-help">הדיווח נשלח לבדיקה ולא פותח אפליקציה אחרת. נשתמש בו כדי לשפר סינון ותוכן.</p>
-                                <div style="text-align:right; display:grid; gap:8px; margin:12px 0">
-                                        <label><input type="radio" name="reportReason" value="offensive" checked> תוכן פוגעני / מעליב</label>
-                                        <label><input type="radio" name="reportReason" value="sexual"> תוכן מיני</label>
-                                        <label><input type="radio" name="reportReason" value="violent"> אלימות</label>
-                                        <label><input type="radio" name="reportReason" value="other"> אחר</label>
+                                <button id="closeReportModal" class="close-paywall" aria-label="Close">x</button>
+                                <h2 id="reportTitle">🚩 דווח על תוכן פוגעני</h2>
+                                <p id="reportHelp" class="section-help">הדיווח נשלח לבדיקה בתוך האפליקציה. נשתמש בו כדי לשפר סינון ותוכן.</p>
+                                <div id="reportReasons" style="text-align:start; display:grid; gap:8px; margin:12px 0">
+                                        <label><input type="radio" name="reportReason" value="offensive" checked> <span data-report-reason-label="offensive">תוכן פוגעני / מעליב</span></label>
+                                        <label><input type="radio" name="reportReason" value="sexual"> <span data-report-reason-label="sexual">תוכן מיני</span></label>
+                                        <label><input type="radio" name="reportReason" value="violent"> <span data-report-reason-label="violent">אלימות</span></label>
+                                        <label><input type="radio" name="reportReason" value="other"> <span data-report-reason-label="other">אחר</span></label>
                                 </div>
                                 <textarea id="reportDetails" placeholder="פרטים נוספים (לא חובה)" style="width:100%; min-height:64px; padding:10px; border-radius:10px; border:1px solid #ddd"></textarea>
+                                <div id="reportStatus" class="section-help" role="status" aria-live="polite" style="display:none; margin-top:10px"></div>
                                 <button id="submitReportBtn" class="btn btn-primary btn-wide" style="margin-top:12px">שלח דיווח</button>
                                 <button id="cancelReportBtn" class="btn btn-light btn-wide" style="margin-top:8px">ביטול</button>
                         </div>
@@ -1298,7 +1299,8 @@ function seekVideo(video, time) {
 			        }
 			        const __ex = Array.from(grid.children).map((el) => el.getAttribute('data-id')).join(',');
                                 const __nx = items.filter((it) => it.gif || it.video).map((it) => it.id).join(',');
-                                if (__ex === __nx && __nx !== '') return;
+                                if (__ex === __nx && __nx !== '' && grid.dataset.reportLang === reportLang()) return;
+				grid.dataset.reportLang = reportLang();
                                 const frag = document.createDocumentFragment();
 			        items.forEach((item) => {
 			                const previewBlob = item.gif || item.video;
@@ -1315,7 +1317,7 @@ function seekVideo(video, time) {
 			                        ? `<img src="${url}" alt="תגובה שמורה" decoding="sync" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#0d1020;transform:translateZ(0)">`
 			                        : `<video src="${url}" muted loop playsinline preload="auto" style="width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#0d1020;transform:translateZ(0)"></video>`;
 			                const safeIdAttr = escapeHtml(item.id);
-			                card.innerHTML = `${media}<div class="library-meta"><div class="library-title">${escapeHtml(item.title)}</div><div class="library-date">${new Date(item.createdAt).toLocaleDateString('he-IL')}</div><div class="library-actions"><button type="button" data-share data-share-id="${safeIdAttr}">שתפו</button><button type="button" data-save data-save-id="${safeIdAttr}">שמרו</button><button type="button" data-report data-report-id="${safeIdAttr}">🚩 דווח</button><button type="button" data-delete data-delete-id="${safeIdAttr}">מחקו</button></div></div>`;
+			                card.innerHTML = `${media}<div class="library-meta"><div class="library-title">${escapeHtml(item.title)}</div><div class="library-date">${new Date(item.createdAt).toLocaleDateString('he-IL')}</div><div class="library-actions"><button type="button" data-share data-share-id="${safeIdAttr}">שתפו</button><button type="button" data-save data-save-id="${safeIdAttr}">שמרו</button><button type="button" data-report data-report-id="${safeIdAttr}" aria-label="${reportStrings().btn}">${reportStrings().libraryBtn}</button><button type="button" data-delete data-delete-id="${safeIdAttr}">מחקו</button></div></div>`;
 			                const shareBtnEl = card.querySelector('[data-share]');
 			                shareBtnEl.onclick = async (ev) => {
 			                        ev.preventDefault();
@@ -1652,35 +1654,130 @@ function seekVideo(video, time) {
 			});
 			$('createBtn').addEventListener('click', createReactionGif);
 			
-                        // v33: AI content reporting - in-app, no exit
+                        // AI content reporting (Play AI-Generated Content policy):
+                        // in-app from result + My Reactions/library, HE/EN by app
+                        // language (saved choice wins; Hebrew device -> HE, else EN).
+                        // Success is shown ONLY after the server confirms receipt.
+                        const REPORT_STRINGS = {
+                                he: { btn: '🚩 דווח על תוכן פוגעני', libraryBtn: '🚩 דווח', title: '🚩 דווח על תוכן פוגעני',
+                                        help: 'הדיווח נשלח לבדיקה בתוך האפליקציה. נשתמש בו כדי לשפר סינון ותוכן.',
+                                        reasons: { offensive: 'תוכן פוגעני / מעליב', sexual: 'תוכן מיני', violent: 'אלימות', other: 'אחר' },
+                                        details: 'פרטים נוספים (לא חובה)', send: 'שלח דיווח', sending: 'שולח דיווח…', retry: 'נסו לשלוח שוב', cancel: 'ביטול',
+                                        success: 'תודה, הדיווח התקבל ונבדק. נשתמש בו לשיפור הסינון.',
+                                        error: 'הדיווח לא נשלח (אין חיבור או שהשרת לא הגיב). הדיווח נשמר במכשיר — אפשר לנסות שוב.' },
+                                en: { btn: '🚩 Report offensive content', libraryBtn: '🚩 Report', title: '🚩 Report offensive content',
+                                        help: 'Your report is sent for review inside the app. We use it to improve filtering and content.',
+                                        reasons: { offensive: 'Offensive / insulting content', sexual: 'Sexual content', violent: 'Violence', other: 'Other' },
+                                        details: 'More details (optional)', send: 'Send report', sending: 'Sending report…', retry: 'Try sending again', cancel: 'Cancel',
+                                        success: 'Thank you, your report was received and will be reviewed. We use it to improve filtering.',
+                                        error: 'The report was not sent (no connection, or the server did not respond). It is saved on this device — please try again.' }
+                        };
+                        function reportLang() {
+                                let savedReadable = false;
+                                try {
+                                        const saved = localStorage.getItem('persona_lang_v11');
+                                        savedReadable = true;
+                                        if (saved === 'he' || saved === 'en') return saved;
+                                } catch (_) {}
+                                if (savedReadable) {
+                                        try {
+                                                const v = window.PersonaV11 && window.PersonaV11.getLang && window.PersonaV11.getLang();
+                                                if (v === 'he' || v === 'en') return v;
+                                        } catch (_) {}
+                                }
+                                try {
+                                        const nav = (navigator.language || (navigator.languages && navigator.languages[0]) || '').toLowerCase();
+                                        return nav.indexOf('he') === 0 ? 'he' : 'en';
+                                } catch (_) { return 'en'; }
+                        }
+                        function reportStrings() { return REPORT_STRINGS[reportLang()]; }
+                        let __reportSending = false;
+                        function applyReportLang() {
+                                const lang = reportLang(), t = REPORT_STRINGS[lang], dir = lang === 'en' ? 'ltr' : 'rtl';
+                                const rb = document.getElementById('reportBtn');
+                                if (rb) { rb.textContent = t.btn; rb.setAttribute('dir', dir); rb.setAttribute('aria-label', t.btn); }
+                                const m = document.getElementById('reportModal');
+                                if (m) m.setAttribute('dir', dir);
+                                const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+                                set('reportTitle', t.title); set('reportHelp', t.help); set('cancelReportBtn', t.cancel);
+                                document.querySelectorAll('[data-report-reason-label]').forEach((el) => { el.textContent = t.reasons[el.getAttribute('data-report-reason-label')] || ''; });
+                                const d = document.getElementById('reportDetails'); if (d) { d.placeholder = t.details; d.setAttribute('dir', dir); }
+                                const sb = document.getElementById('submitReportBtn');
+                                if (sb && !__reportSending && sb.dataset.reportState !== 'error') sb.textContent = t.send;
+                                if (sb && sb.dataset.reportState === 'error' && !__reportSending) sb.textContent = t.retry;
+                        }
                         let __reportSource = 'result';
                         let __reportItemId = null;
+                        function setReportStatus(msg, isError) {
+                                const el = document.getElementById('reportStatus');
+                                if (!el) return;
+                                el.textContent = msg || '';
+                                el.style.display = msg ? 'block' : 'none';
+                                el.style.color = isError ? '#b91c1c' : '';
+                        }
                         function openReportModal(source, itemId) {
                                 __reportSource = source || 'result';
                                 __reportItemId = itemId || (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) || 'current';
+                                applyReportLang();
+                                setReportStatus('', false);
+                                const sb = document.getElementById('submitReportBtn');
+                                if (sb) { sb.disabled = false; delete sb.dataset.reportState; sb.textContent = reportStrings().send; }
                                 const m = document.getElementById('reportModal');
                                 if (m) m.style.display = 'flex';
                         }
                         function closeReportModal() {
+                                if (__reportSending) return;
                                 const m = document.getElementById('reportModal');
                                 if (m) m.style.display = 'none';
                         }
+                        function storeReportLocal(payload, status) {
+                                try {
+                                        const stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
+                                        const i = stored.findIndex((r) => r && r.reportClientId === payload.reportClientId);
+                                        const entry = Object.assign({}, payload, { status });
+                                        if (i >= 0) stored[i] = entry; else stored.push(entry);
+                                        localStorage.setItem('personaai_reports', JSON.stringify(stored.slice(-50)));
+                                } catch (_) {}
+                        }
                         async function submitReport() {
+                                if (__reportSending) return;
+                                const t = reportStrings();
                                 const reasonEl = document.querySelector('input[name="reportReason"]:checked');
                                 const reason = reasonEl ? reasonEl.value : 'offensive';
                                 const details = (document.getElementById('reportDetails')?.value || '').trim();
-                                const payload = { userId: ((window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11') || 'anonymous')), itemId: __reportItemId, source: __reportSource, reason, details, createdAt: new Date().toISOString(), transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
+                                const payload = { reportClientId: 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
+                                        userId: ((window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11') || 'anonymous')),
+                                        itemId: __reportItemId, source: __reportSource, reason, details, lang: reportLang(),
+                                        appVersion: '1.0.0.33', createdAt: new Date().toISOString(),
+                                        transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
+                                storeReportLocal(payload, 'pending');
+                                __reportSending = true;
+                                const sb = document.getElementById('submitReportBtn');
+                                if (sb) { sb.disabled = true; sb.textContent = t.sending; }
+                                setReportStatus('', false);
+                                let confirmed = false;
                                 try {
-                                        const stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
-                                        stored.push(payload);
-                                        localStorage.setItem('personaai_reports', JSON.stringify(stored));
-                                } catch (_) {}
-                                try {
-                                        await fetch('https://billowing-shape-1d81.maty-tsoraro.workers.dev/report_content', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-                                } catch (_) {}
-                                closeReportModal();
-                                const d = document.getElementById('reportDetails'); if (d) d.value = '';
-                                if (typeof toast === 'function') toast('תודה, הדיווח נשלח ונבדק. נשתמש בו לשיפור הסינון.');
+                                        const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                                        const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+                                        const res = await fetch('https://billowing-shape-1d81.maty-tsoraro.workers.dev/report_content',
+                                                { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl ? ctrl.signal : undefined });
+                                        if (timer) clearTimeout(timer);
+                                        let data = null;
+                                        try { data = await res.json(); } catch (_) {}
+                                        confirmed = !!(res.ok && data && (data.received === true || data.status === 'ok' || data.success === true));
+                                } catch (_) { confirmed = false; }
+                                __reportSending = false;
+                                if (confirmed) {
+                                        storeReportLocal(payload, 'sent');
+                                        const d = document.getElementById('reportDetails'); if (d) d.value = '';
+                                        const m = document.getElementById('reportModal'); if (m) m.style.display = 'none';
+                                        if (typeof toast === 'function') toast(t.success);
+                                } else {
+                                        storeReportLocal(payload, 'pending');
+                                        if (sb) { sb.disabled = false; sb.dataset.reportState = 'error'; sb.textContent = t.retry; }
+                                        setReportStatus(t.error, true);
+                                        if (typeof toast === 'function') toast(t.error, true);
+                                }
                         }
                         document.getElementById('reportBtn')?.addEventListener('click', () => openReportModal('result', null));
                         document.getElementById('closeReportModal')?.addEventListener('click', closeReportModal);
@@ -1691,6 +1788,10 @@ function seekVideo(video, time) {
                                 const b = e.target && e.target.closest ? e.target.closest('[data-report]') : null;
                                 if (b) { e.preventDefault(); e.stopPropagation(); openReportModal('library', b.getAttribute('data-report-id')); }
                         });
+                        applyReportLang();
+                        document.addEventListener('click', () => setTimeout(applyReportLang, 60));
+                        try { new MutationObserver(applyReportLang).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] }); } catch (_) {}
+                        window.PersonaReport = { open: openReportModal, applyLang: applyReportLang, getLang: reportLang };
 
                         $('shareBtn').addEventListener('click', shareResult);
 			$('saveBtn').addEventListener('click', () => downloadBlob(lastGif, 'gif'));
