@@ -295,7 +295,7 @@
     }
     var url = URL.createObjectURL(blob);
     var qb = document.querySelector('.quality-box'); if (qb) qb.style.display = 'none';
-    var rb = $('reportBtn'); if (rb) rb.style.display = 'none';
+    var rb = $('reportBtn'); if (rb) { rb.style.display = ''; if (window.PersonaReport) window.PersonaReport.applyLang(); } // AI content must stay reportable on the free result too
     var sv = $('saveVideoBtn'); if (sv) sv.disabled = true;
     var sb = $('saveBtn'); if (sb) sb.disabled = false;
     var img = $('gifPreview'), vid = $('videoPreview');
