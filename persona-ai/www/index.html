@@ -706,7 +706,7 @@
                                         <label><input type="radio" name="reportReason" value="violent"> <span data-report-reason-label="violent">אלימות</span></label>
                                         <label><input type="radio" name="reportReason" value="other"> <span data-report-reason-label="other">אחר</span></label>
                                 </div>
-                                <textarea id="reportDetails" placeholder="פרטים נוספים (לא חובה)" style="width:100%; min-height:64px; padding:10px; border-radius:10px; border:1px solid #ddd"></textarea>
+                                <textarea id="reportDetails" maxlength="1000" placeholder="פרטים נוספים (לא חובה)" style="width:100%; min-height:64px; padding:10px; border-radius:10px; border:1px solid #ddd"></textarea>
                                 <div id="reportStatus" class="section-help" role="status" aria-live="polite" style="display:none; margin-top:10px"></div>
                                 <button id="submitReportBtn" class="btn btn-primary btn-wide" style="margin-top:12px">שלח דיווח</button>
                                 <button id="cancelReportBtn" class="btn btn-light btn-wide" style="margin-top:8px">ביטול</button>
@@ -1367,11 +1367,10 @@ function seekVideo(video, time) {
 			                };
 			                frag.appendChild(card);
 			        });
-			        const existingIds = Array.from(grid.children).map((el) => el.getAttribute('data-id')).join(',');
-                                const nextIds = items.filter((it) => it.gif || it.video).map((it) => it.id).join(',');
-                                if (existingIds !== nextIds) {
-                                        grid.replaceChildren(frag);
-                                }
+                                // Same ids + same language returned early above; reaching here
+                                // means ids or report language changed, so always swap in fresh
+                                // cards (else library Report buttons keep the previous language).
+                                grid.replaceChildren(frag);
 			}
 			function escapeHtml(value) {
 				const d = document.createElement('div');
@@ -1704,7 +1703,7 @@ function seekVideo(video, time) {
                                 const d = document.getElementById('reportDetails'); if (d) { d.placeholder = t.details; d.setAttribute('dir', dir); }
                                 const sb = document.getElementById('submitReportBtn');
                                 if (sb && !__reportSending && sb.dataset.reportState !== 'error') sb.textContent = t.send;
-                                if (sb && sb.dataset.reportState === 'error' && !__reportSending) sb.textContent = t.retry;
+                                if (sb && sb.dataset.reportState === 'error' && !__reportSending) { sb.textContent = t.retry; setReportStatus(t.error, true); }
                         }
                         let __reportSource = 'result';
                         let __reportItemId = null;
@@ -1732,7 +1731,8 @@ function seekVideo(video, time) {
                         }
                         function storeReportLocal(payload, status) {
                                 try {
-                                        const stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
+                                        let stored = JSON.parse(localStorage.getItem('personaai_reports') || '[]');
+                                        if (!Array.isArray(stored)) stored = [];
                                         const i = stored.findIndex((r) => r && r.reportClientId === payload.reportClientId);
                                         const entry = Object.assign({}, payload, { status });
                                         if (i >= 0) stored[i] = entry; else stored.push(entry);
@@ -1744,9 +1744,11 @@ function seekVideo(video, time) {
                                 const t = reportStrings();
                                 const reasonEl = document.querySelector('input[name="reportReason"]:checked');
                                 const reason = reasonEl ? reasonEl.value : 'offensive';
-                                const details = (document.getElementById('reportDetails')?.value || '').trim();
+                                const details = (document.getElementById('reportDetails')?.value || '').trim().slice(0, 1000);
+                                let __reportUserId = 'anonymous';
+                                try { __reportUserId = ((window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11') || 'anonymous')); } catch (_) {}
                                 const payload = { reportClientId: 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
-                                        userId: ((window.PersonaV11 && window.PersonaV11.getUserId) ? window.PersonaV11.getUserId() : (localStorage.getItem('persona_user_id_v11') || 'anonymous')),
+                                        userId: __reportUserId,
                                         itemId: __reportItemId, source: __reportSource, reason, details, lang: reportLang(),
                                         appVersion: '1.0.0.33', createdAt: new Date().toISOString(),
                                         transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
@@ -1756,16 +1758,18 @@ function seekVideo(video, time) {
                                 if (sb) { sb.disabled = true; sb.textContent = t.sending; }
                                 setReportStatus('', false);
                                 let confirmed = false;
+                                let __reportTimer = null;
                                 try {
                                         const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-                                        const timer = ctrl ? setTimeout(() => ctrl.abort(), 30000) : null;
+                                        // Endpoint measured ~27s in QA: 30s was too tight and would
+                                        // falsely report failure (and invite duplicate retries).
+                                        __reportTimer = ctrl ? setTimeout(() => ctrl.abort(), 60000) : null;
                                         const res = await fetch('https://billowing-shape-1d81.maty-tsoraro.workers.dev/report_content',
                                                 { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl ? ctrl.signal : undefined });
-                                        if (timer) clearTimeout(timer);
                                         let data = null;
                                         try { data = await res.json(); } catch (_) {}
-                                        confirmed = !!(res.ok && data && (data.received === true || data.status === 'ok' || data.success === true));
-                                } catch (_) { confirmed = false; }
+                                        confirmed = !!(res.ok && data && (data.received === true || data.status === 'ok' || data.success === true || data.ok === true));
+                                } catch (_) { confirmed = false; } finally { if (__reportTimer) clearTimeout(__reportTimer); }
                                 __reportSending = false;
                                 if (confirmed) {
                                         storeReportLocal(payload, 'sent');
