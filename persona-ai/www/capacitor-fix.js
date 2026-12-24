@@ -22,7 +22,7 @@
   }
 
   window.PersonaNativeShare = {
-    async shareBlob(blob, id, ext) {
+    async shareBlob(blob, id, ext, text, dialogTitle) {
       if (!blob) throw new Error('Missing media blob');
       const safeId = String(id || 'item').replace(/[^a-zA-Z0-9_-]/g, '');
       const extension = ext || (blob.type && blob.type.includes('gif') ? 'gif' : 'mp4');
@@ -33,13 +33,15 @@
       if (Filesystem && Share) {
         const base64Data = await blobToBase64(blob);
         const result = await Filesystem.writeFile({ path: fileName, data: base64Data, directory: 'CACHE' });
-        await Share.share({ url: result.uri, dialogTitle: 'שתפו' });
+        const shareOpts = { url: result.uri, dialogTitle: dialogTitle || 'שתפו' };
+        if (text) { shareOpts.title = 'PersonaAI'; shareOpts.text = text; }
+        await Share.share(shareOpts);
         return;
       }
 
       const file = new File([blob], fileName, { type: mimeType });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ title: 'PersonaAI', text: 'יצרתי תגובת AI אישית ב-PersonaAI', files: [file] });
+        await navigator.share({ title: 'PersonaAI', text: text || 'יצרתי תגובת AI אישית ב-PersonaAI', files: [file] });
         return;
       }
       throw new Error('Share plugin unavailable');
