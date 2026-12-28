@@ -399,6 +399,35 @@
 			.result-actions .btn-green {
 				grid-column: 1/-1;
 			}
+			.btn-report {
+				grid-column: 1/-1;
+				border: 2px solid #ff5a5a;
+				background: rgba(255, 90, 90, 0.16);
+				color: #fff;
+				font-size: 16px;
+			}
+			.report-footer {
+				text-align: center;
+				margin: 14px 0 4px;
+				position: sticky;
+				bottom: 8px;
+				z-index: 50;
+			}
+			.report-footer button {
+				border: 2px solid #ff5a5a;
+				background: rgba(255, 90, 90, 0.16);
+				color: #fff;
+				border-radius: 16px;
+				padding: 12px 18px;
+				font-weight: 800;
+				font-size: 15px;
+				min-height: 49px;
+				cursor: pointer;
+			}
+			.library-actions button[data-report] {
+				background: rgba(255, 90, 90, 0.28);
+				outline: 1px solid #ff5a5a;
+			}
 			.hide {
 				display: none !important;
 			}
@@ -573,7 +602,7 @@
 				color: #42df88;
 				font-weight: 900;
 			}
-			.close-paywall {
+			.close-paywall, .close-report {
 				float: left;
 				border: 0;
 				background: transparent;
@@ -685,7 +714,7 @@
 						<button id="saveBtn" class="btn btn-light">⬇ שמרו תגובה מונפשת</button>
 						<button id="saveVideoBtn" class="btn">🎬 שמרו וידאו באיכות גבוהה</button>
 						<button id="anotherBtn" class="btn">✨ צרו עוד אחד</button>
-                                                <button id="reportBtn" class="btn">🚩 דווח על תוכן פוגעני</button>
+                                                <button id="reportBtn" class="btn btn-report">🚩 דווח על תוכן פוגעני</button>
 					</div>
 					<div class="quality-box">
 						<p>לא יצא טוב? קבלו ניסיון חוזר אחד ללא חיוב עבור היצירה הזאת.</p>
@@ -694,10 +723,11 @@
 				</section>
 			</div>
 			<div class="legal">התמונה נשלחת לשירותי AI לצורך היצירה. אין להעלות תמונה של אדם אחר ללא רשות.</div>
+			<div class="report-footer"><button id="reportMenuBtn" type="button">🚩 דווח על תוכן פוגעני</button></div>
 		</main>
                 <div id="reportModal" class="paywall" style="display:none" role="dialog" aria-modal="true" aria-labelledby="reportTitle">
                         <div class="paywall-card">
-                                <button id="closeReportModal" class="close-paywall" aria-label="Close">x</button>
+                                <button id="closeReportModal" class="close-report" aria-label="Close">x</button>
                                 <h2 id="reportTitle">🚩 דווח על תוכן פוגעני</h2>
                                 <p id="reportHelp" class="section-help">הדיווח נשלח לבדיקה בתוך האפליקציה. נשתמש בו כדי לשפר סינון ותוכן.</p>
                                 <div id="reportReasons" style="text-align:start; display:grid; gap:8px; margin:12px 0">
@@ -715,7 +745,7 @@
 
 		<div id="paywall" class="paywall">
 			<div class="paywall-card">
-				<button id="closePaywall" class="close-paywall">×</button>
+				<button id="closeCredits" class="close-report">×</button>
 				<h2>חבילת התגובות האישית שלי</h2>
 				<div class="price">20 קרדיטים</div>
 				<ul class="feature-list">
@@ -725,6 +755,7 @@
 					<li>הקרדיטים אינם פגים</li>
 				</ul>
 				<button id="buyPackBtn" class="btn btn-primary btn-wide">רכשו את החבילה</button>
+				<button id="reportCreditsBtn" type="button" class="btn btn-report" style="width:100%;margin-top:10px">🚩 דווח על תוכן פוגעני</button>
 				<div class="section-help" style="margin-top: 8px">
 					התשלום מתבצע דרך Google Play Billing.
 				</div>
@@ -1695,6 +1726,10 @@ function seekVideo(video, time) {
                                 const lang = reportLang(), t = REPORT_STRINGS[lang], dir = lang === 'en' ? 'ltr' : 'rtl';
                                 const rb = document.getElementById('reportBtn');
                                 if (rb) { rb.textContent = t.btn; rb.setAttribute('dir', dir); rb.setAttribute('aria-label', t.btn); }
+                                const rmb = document.getElementById('reportMenuBtn');
+                                if (rmb) { rmb.textContent = t.btn; rmb.setAttribute('dir', dir); rmb.setAttribute('aria-label', t.btn); }
+                                const rpb = document.getElementById('reportCreditsBtn');
+                                if (rpb) { rpb.textContent = t.btn; rpb.setAttribute('dir', dir); rpb.setAttribute('aria-label', t.btn); }
                                 const m = document.getElementById('reportModal');
                                 if (m) m.setAttribute('dir', dir);
                                 const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
@@ -1750,7 +1785,7 @@ function seekVideo(video, time) {
                                 const payload = { reportClientId: 'r' + Date.now() + '_' + Math.random().toString(36).slice(2, 8),
                                         userId: __reportUserId,
                                         itemId: __reportItemId, source: __reportSource, reason, details, lang: reportLang(),
-                                        appVersion: '1.0.0.33', createdAt: new Date().toISOString(),
+                                        appVersion: '1.0.0.34', createdAt: new Date().toISOString(),
                                         transactionId: (typeof currentTransactionId !== 'undefined' ? currentTransactionId : null) };
                                 storeReportLocal(payload, 'pending');
                                 __reportSending = true;
@@ -1784,6 +1819,8 @@ function seekVideo(video, time) {
                                 }
                         }
                         document.getElementById('reportBtn')?.addEventListener('click', () => openReportModal('result', null));
+                        document.getElementById('reportMenuBtn')?.addEventListener('click', () => openReportModal('menu', null));
+                        document.getElementById('reportCreditsBtn')?.addEventListener('click', () => { document.getElementById('paywall')?.classList.remove('show'); openReportModal('paywall', null); });
                         document.getElementById('closeReportModal')?.addEventListener('click', closeReportModal);
                         document.getElementById('cancelReportBtn')?.addEventListener('click', closeReportModal);
                         document.getElementById('submitReportBtn')?.addEventListener('click', submitReport);
@@ -1819,7 +1856,7 @@ function seekVideo(video, time) {
 
 			$('createTab').addEventListener('click', () => showTab('create'));
 			$('libraryTab').addEventListener('click', () => showTab('library'));
-			$('closePaywall').addEventListener('click', () => $('paywall').classList.remove('show'));
+			$('closeCredits').addEventListener('click', () => $('paywall').classList.remove('show'));
 			$('badResultBtn').addEventListener('click', () => {
 				if (!currentTransactionId) return toast('לא נמצאה יצירה לזיכוי', true);
 				const result = window.PersonaBilling?.grantQualityRetry?.(currentTransactionId, 'user_reported_poor_result');
@@ -2057,6 +2094,12 @@ function seekVideo(video, time) {
     });
     promoWrap.appendChild(promoBtn);
     box.appendChild(promoWrap);
+    var reportBtn2 = document.createElement('button');
+    reportBtn2.type = 'button';
+    reportBtn2.textContent = en ? '🚩 Report offensive content' : '🚩 דווח על תוכן פוגעני';
+    reportBtn2.style.cssText = 'display:block;width:100%;padding:12px;border:2px solid #ff5a5a;border-radius:12px;background:rgba(255,90,90,0.16);color:#111;cursor:pointer;margin-top:10px;font-size:15px;font-weight:800;min-height:49px;';
+    reportBtn2.addEventListener('click', function(){ overlay.style.display = 'none'; if (window.PersonaReport) window.PersonaReport.open('paywall', null); });
+    box.appendChild(reportBtn2);
     var closeBtn = document.createElement('button');
     closeBtn.textContent = en ? 'Close' : 'סגור';
     closeBtn.style.cssText = 'display:block;width:100%;padding:10px;border:none;border-radius:12px;background:#eee;cursor:pointer;margin-top:4px;';
@@ -2244,6 +2287,12 @@ function seekVideo(video, time) {
     promoBtn17.onclick = async function(ev){ try{ev.preventDefault(); ev.stopPropagation();}catch(e){} var code = promoInput17.value || ''; if(!code.trim()){ alert(isHe ? 'קודם הכנס קוד' : 'Enter a code first'); return; } promoBtn17.disabled = true; promoBtn17.textContent = isHe ? 'בודק...' : 'Checking...'; try{ var fn = window.PersonaBackground && window.PersonaBackground.redeemReviewerCode; if(!fn) throw new Error('redeem not available'); var d = await fn(code); alert(isHe ? 'הקוד מומש! הקרדיטים עודכנו.' : 'Code redeemed! Credits updated.'); setTimeout(function(){ try{ location.reload(); }catch(e){} }, 900); }catch(e){ alert((isHe ? 'קוד לא תקין: ' : 'Invalid code: ') + (e && e.message ? e.message : e)); promoBtn17.disabled = false; promoBtn17.textContent = isHe ? 'ממש' : 'Redeem'; } };
     promoWrap17.appendChild(promoBtn17);
     card.appendChild(promoWrap17);
+      var reportBtn17 = document.createElement('button');
+      reportBtn17.type = 'button';
+      reportBtn17.textContent = isHe ? '🚩 דווח על תוכן פוגעני' : '🚩 Report offensive content';
+      reportBtn17.style.cssText = 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:2px solid #ff5a5a;background:rgba(255,90,90,0.16);font-weight:800;font-size:15px;min-height:49px;cursor:pointer;color:#111;';
+      reportBtn17.onclick = function(ev){ try{ev.preventDefault(); ev.stopPropagation();}catch(e){} overlay.remove(); if (window.PersonaReport) window.PersonaReport.open('paywall', null); };
+      card.appendChild(reportBtn17);
       var close = document.createElement('button');
       close.textContent = closeTxt;
       close.style.cssText = 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:none;background:#eee;font-weight:700;cursor:pointer;';
@@ -2422,6 +2471,12 @@ function seekVideo(video, time) {
     promoBtn17.onclick = async function(ev){ try{ev.preventDefault(); ev.stopPropagation();}catch(e){} var code = promoInput17.value || ''; if(!code.trim()){ alert(isHe ? 'קודם הכנס קוד' : 'Enter a code first'); return; } promoBtn17.disabled = true; promoBtn17.textContent = isHe ? 'בודק...' : 'Checking...'; try{ var fn = window.PersonaBackground && window.PersonaBackground.redeemReviewerCode; if(!fn) throw new Error('redeem not available'); var d = await fn(code); alert(isHe ? 'הקוד מומש! הקרדיטים עודכנו.' : 'Code redeemed! Credits updated.'); setTimeout(function(){ try{ location.reload(); }catch(e){} }, 900); }catch(e){ alert((isHe ? 'קוד לא תקין: ' : 'Invalid code: ') + (e && e.message ? e.message : e)); promoBtn17.disabled = false; promoBtn17.textContent = isHe ? 'ממש' : 'Redeem'; } };
     promoWrap17.appendChild(promoBtn17);
     card.appendChild(promoWrap17);
+      var reportBtn17 = document.createElement('button');
+      reportBtn17.type = 'button';
+      reportBtn17.textContent = isHe ? '🚩 דווח על תוכן פוגעני' : '🚩 Report offensive content';
+      reportBtn17.style.cssText = 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:2px solid #ff5a5a;background:rgba(255,90,90,0.16);font-weight:800;font-size:15px;min-height:49px;cursor:pointer;color:#111;';
+      reportBtn17.onclick = function(ev){ try{ev.preventDefault(); ev.stopPropagation();}catch(e){} overlay.remove(); if (window.PersonaReport) window.PersonaReport.open('paywall', null); };
+      card.appendChild(reportBtn17);
       var close = document.createElement('button');
       close.textContent = closeTxt;
       close.style.cssText = 'display:block;width:100%;margin-top:10px;padding:12px;border-radius:12px;border:none;background:#eee;font-weight:700;cursor:pointer;color:#111;';
